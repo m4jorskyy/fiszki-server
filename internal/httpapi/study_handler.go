@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -29,10 +30,17 @@ func (h *StudyHandler) GetDueCards(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	direction := domain.StudyDirection(strings.TrimSpace(r.URL.Query().Get("direction")))
+	if direction != "" && !direction.IsValid() {
+		writeError(w, fmt.Errorf("%w: direction must be 'front_to_back', 'back_to_front', or 'mixed'", domain.ErrValidation))
+		return
+	}
+
 	filter := store.DueCardsFilter{
-		DeckID: r.URL.Query().Get("deck_id"),
-		Tag:    r.URL.Query().Get("tag"),
-		Limit:  limit,
+		DeckID:    r.URL.Query().Get("deck_id"),
+		Tag:       r.URL.Query().Get("tag"),
+		Direction: direction,
+		Limit:     limit,
 	}
 
 	cards, err := h.study.GetDueCards(r.Context(), userID, filter)

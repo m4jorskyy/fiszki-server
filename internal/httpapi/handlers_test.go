@@ -408,4 +408,31 @@ func TestHandlerInputValidation_And_RouterWiring(t *testing.T) {
 	if recReview.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid rating 99, got %d", recReview.Code)
 	}
+
+	// 9. POST /api/v1/decks with invalid study_direction -> 400
+	reqInvalidDir := httptest.NewRequest(http.MethodPost, "/api/v1/decks", strings.NewReader(`{"name":"HSK 1","study_direction":"sideways"}`))
+	reqInvalidDir.Header.Set("Authorization", "Bearer "+token)
+	recInvalidDir := httptest.NewRecorder()
+	router.ServeHTTP(recInvalidDir, reqInvalidDir)
+	if recInvalidDir.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid study_direction on create deck, got %d", recInvalidDir.Code)
+	}
+
+	// 10. PUT /api/v1/decks/{deckID} with invalid study_direction -> 400
+	reqUpdateInvalidDir := httptest.NewRequest(http.MethodPut, "/api/v1/decks/deck-1", strings.NewReader(`{"name":"HSK 1","study_direction":"invalid"}`))
+	reqUpdateInvalidDir.Header.Set("Authorization", "Bearer "+token)
+	recUpdateInvalidDir := httptest.NewRecorder()
+	router.ServeHTTP(recUpdateInvalidDir, reqUpdateInvalidDir)
+	if recUpdateInvalidDir.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid study_direction on update deck, got %d", recUpdateInvalidDir.Code)
+	}
+
+	// 11. GET /api/v1/study/due with invalid direction query param -> 400
+	reqDueInvalidDir := httptest.NewRequest(http.MethodGet, "/api/v1/study/due?direction=invalid", nil)
+	reqDueInvalidDir.Header.Set("Authorization", "Bearer "+token)
+	recDueInvalidDir := httptest.NewRecorder()
+	router.ServeHTTP(recDueInvalidDir, reqDueInvalidDir)
+	if recDueInvalidDir.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid direction query param, got %d", recDueInvalidDir.Code)
+	}
 }
