@@ -25,8 +25,9 @@ func NewDeckHandler(decks *store.DeckStore, cards *store.CardStore) *DeckHandler
 }
 
 type deckPayload struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Name           string                `json:"name"`
+	Description    string                `json:"description"`
+	StudyDirection domain.StudyDirection `json:"study_direction"`
 }
 
 func (h *DeckHandler) ListDecks(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +56,15 @@ func (h *DeckHandler) CreateDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deck, err := h.decks.CreateDeck(r.Context(), userID, name, strings.TrimSpace(req.Description))
+	studyDirection := domain.StudyDirection(strings.TrimSpace(string(req.StudyDirection)))
+	if studyDirection == "" {
+		studyDirection = domain.StudyDirectionFrontToBack
+	} else if !studyDirection.IsValid() {
+		writeError(w, fmt.Errorf("%w: study_direction must be 'front_to_back', 'back_to_front', or 'mixed'", domain.ErrValidation))
+		return
+	}
+
+	deck, err := h.decks.CreateDeck(r.Context(), userID, name, strings.TrimSpace(req.Description), studyDirection)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -91,7 +100,13 @@ func (h *DeckHandler) UpdateDeck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deck, err := h.decks.UpdateDeck(r.Context(), userID, deckID, name, strings.TrimSpace(req.Description))
+	studyDirection := domain.StudyDirection(strings.TrimSpace(string(req.StudyDirection)))
+	if studyDirection != "" && !studyDirection.IsValid() {
+		writeError(w, fmt.Errorf("%w: study_direction must be 'front_to_back', 'back_to_front', or 'mixed'", domain.ErrValidation))
+		return
+	}
+
+	deck, err := h.decks.UpdateDeck(r.Context(), userID, deckID, name, strings.TrimSpace(req.Description), studyDirection)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -156,8 +171,9 @@ func (h *DeckHandler) ExportDeck(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"deck": map[string]string{
-				"name":        deck.Name,
-				"description": deck.Description,
+				"name":            deck.Name,
+				"description":     deck.Description,
+				"study_direction": string(deck.StudyDirection),
 			},
 			"cards": exportItems,
 		})

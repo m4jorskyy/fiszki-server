@@ -26,6 +26,7 @@ func (s *DeckStore) ListDecks(ctx context.Context, userID string) ([]domain.Deck
 			d.user_id,
 			d.name,
 			d.description,
+			d.study_direction,
 			d.created_at,
 			d.updated_at,
 			COUNT(c.id) AS total_cards,
@@ -51,6 +52,7 @@ func (s *DeckStore) ListDecks(ctx context.Context, userID string) ([]domain.Deck
 			&d.UserID,
 			&d.Name,
 			&d.Description,
+			&d.StudyDirection,
 			&d.CreatedAt,
 			&d.UpdatedAt,
 			&d.Counts.TotalCards,
@@ -73,6 +75,7 @@ func (s *DeckStore) GetDeck(ctx context.Context, userID, deckID string) (domain.
 			d.user_id,
 			d.name,
 			d.description,
+			d.study_direction,
 			d.created_at,
 			d.updated_at,
 			COUNT(c.id) AS total_cards,
@@ -88,6 +91,7 @@ func (s *DeckStore) GetDeck(ctx context.Context, userID, deckID string) (domain.
 		&d.UserID,
 		&d.Name,
 		&d.Description,
+		&d.StudyDirection,
 		&d.CreatedAt,
 		&d.UpdatedAt,
 		&d.Counts.TotalCards,
@@ -104,17 +108,21 @@ func (s *DeckStore) GetDeck(ctx context.Context, userID, deckID string) (domain.
 	return d, nil
 }
 
-func (s *DeckStore) CreateDeck(ctx context.Context, userID, name, description string) (domain.Deck, error) {
+func (s *DeckStore) CreateDeck(ctx context.Context, userID, name, description string, studyDirection domain.StudyDirection) (domain.Deck, error) {
+	if studyDirection == "" {
+		studyDirection = domain.StudyDirectionFrontToBack
+	}
 	var d domain.Deck
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO decks (user_id, name, description)
-		VALUES ($1, $2, $3)
-		RETURNING id, user_id, name, description, created_at, updated_at
-	`, userID, name, description).Scan(
+		INSERT INTO decks (user_id, name, description, study_direction)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, user_id, name, description, study_direction, created_at, updated_at
+	`, userID, name, description, string(studyDirection)).Scan(
 		&d.ID,
 		&d.UserID,
 		&d.Name,
 		&d.Description,
+		&d.StudyDirection,
 		&d.CreatedAt,
 		&d.UpdatedAt,
 	)
@@ -124,14 +132,18 @@ func (s *DeckStore) CreateDeck(ctx context.Context, userID, name, description st
 	return d, nil
 }
 
-func (s *DeckStore) UpdateDeck(ctx context.Context, userID, deckID, name, description string) (domain.Deck, error) {
+func (s *DeckStore) UpdateDeck(ctx context.Context, userID, deckID, name, description string, studyDirection domain.StudyDirection) (domain.Deck, error) {
 	var id string
 	err := s.pool.QueryRow(ctx, `
 		UPDATE decks
-		SET name = $1, description = $2, updated_at = NOW()
-		WHERE id = $3 AND user_id = $4
+		SET
+			name = $1,
+			description = $2,
+			study_direction = COALESCE(NULLIF($3, ''), study_direction),
+			updated_at = NOW()
+		WHERE id = $4 AND user_id = $5
 		RETURNING id
-	`, name, description, deckID, userID).Scan(&id)
+	`, name, description, string(studyDirection), deckID, userID).Scan(&id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Deck{}, domain.ErrNotFound

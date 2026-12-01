@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -16,9 +17,10 @@ import (
 )
 
 type DueCardsFilter struct {
-	DeckID string
-	Tag    string
-	Limit  int
+	DeckID    string
+	Tag       string
+	Direction domain.StudyDirection
+	Limit     int
 }
 
 type StudyStore struct {
@@ -37,22 +39,24 @@ func (s *StudyStore) GetDueCards(ctx context.Context, userID string, filter DueC
 
 	query := `
 		SELECT
-			id, deck_id, user_id, front, back, tags,
-			state, step, interval_days, ease_factor, repetitions, lapses,
-			due_at, last_reviewed_at, created_at, updated_at
-		FROM cards
-		WHERE user_id = $1 AND due_at <= NOW()
+			c.id, c.deck_id, c.user_id, c.front, c.back, c.tags,
+			c.state, c.step, c.interval_days, c.ease_factor, c.repetitions, c.lapses,
+			c.due_at, c.last_reviewed_at, c.created_at, c.updated_at,
+			d.study_direction
+		FROM cards c
+		INNER JOIN decks d ON d.id = c.deck_id
+		WHERE c.user_id = $1 AND c.due_at <= NOW()
 	`
 	args := []any{userID}
 	argIdx := 2
 
 	if deckID := strings.TrimSpace(filter.DeckID); deckID != "" {
-		query += fmt.Sprintf(" AND deck_id = $%d", argIdx)
+		query += fmt.Sprintf(" AND c.deck_id = $%d", argIdx)
 		args = append(args, deckID)
 		argIdx++
 	}
 	if tag := strings.TrimSpace(filter.Tag); tag != "" {
-		query += fmt.Sprintf(" AND $%d = ANY(tags)", argIdx)
+		query += fmt.Sprintf(" AND $%d = ANY(c.tags)", argIdx)
 		args = append(args, strings.ToLower(tag))
 		argIdx++
 	}
@@ -60,13 +64,13 @@ func (s *StudyStore) GetDueCards(ctx context.Context, userID string, filter DueC
 	// Prioritize learning/relearning first, then review, then new cards
 	query += fmt.Sprintf(`
 		ORDER BY
-			CASE state
+			CASE c.state
 				WHEN 'learning' THEN 1
 				WHEN 'relearning' THEN 1
 				WHEN 'review' THEN 2
 				WHEN 'new' THEN 3
 			END ASC,
-			due_at ASC
+			c.due_at ASC
 		LIMIT $%d
 	`, argIdx)
 	args = append(args, limit)
@@ -79,13 +83,54 @@ func (s *StudyStore) GetDueCards(ctx context.Context, userID string, filter DueC
 
 	cards := make([]domain.Card, 0)
 	for rows.Next() {
-		c, err := scanCard(rows)
-		if err != nil {
+		var c domain.Card
+		var deckDirection domain.StudyDirection
+		if err := rows.Scan(
+			&c.ID,
+			&c.DeckID,
+			&c.UserID,
+			&c.Front,
+			&c.Back,
+			&c.Tags,
+			&c.State,
+			&c.Step,
+			&c.IntervalDays,
+			&c.EaseFactor,
+			&c.Repetitions,
+			&c.Lapses,
+			&c.DueAt,
+			&c.LastReviewedAt,
+			&c.CreatedAt,
+			&c.UpdatedAt,
+			&deckDirection,
+		); err != nil {
 			return nil, err
 		}
+		if c.Tags == nil {
+			c.Tags = []string{}
+		}
+		effectiveDirection := deckDirection
+		if filter.Direction != "" {
+			effectiveDirection = filter.Direction
+		}
+		c.PromptSide = resolvePromptSide(effectiveDirection)
 		cards = append(cards, c)
 	}
 	return cards, rows.Err()
+}
+
+func resolvePromptSide(dir domain.StudyDirection) string {
+	switch dir {
+	case domain.StudyDirectionBackToFront:
+		return "back"
+	case domain.StudyDirectionMixed:
+		if rand.IntN(2) == 1 {
+			return "back"
+		}
+		return "front"
+	default:
+		return "front"
+	}
 }
 
 func (s *StudyStore) SubmitReview(ctx context.Context, userID, cardID string, rating domain.Rating) (domain.Card, domain.ReviewLog, error) {

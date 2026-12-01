@@ -17,3 +17,23 @@ func TestRating_IsValid(t *testing.T) {
 		}
 	}
 }
+
+func TestStudyDirection_IsValid(t *testing.T) {
+	valid := []StudyDirection{
+		StudyDirectionFrontToBack,
+		StudyDirectionBackToFront,
+		StudyDirectionMixed,
+	}
+	for _, d := range valid {
+		if !d.IsValid() {
+			t.Fatalf("expected study direction %q to be valid", d)
+		}
+	}
+
+	invalid := []StudyDirection{"", "random", "FRONT_TO_BACK", "both"}
+	for _, d := range invalid {
+		if d.IsValid() {
+			t.Fatalf("expected study direction %q to be invalid", d)
+		}
+	}
+}

@@ -11,6 +11,23 @@ const (
 	CardStateRelearning CardState = "relearning"
 )
 
+type StudyDirection string
+
+const (
+	StudyDirectionFrontToBack StudyDirection = "front_to_back"
+	StudyDirectionBackToFront StudyDirection = "back_to_front"
+	StudyDirectionMixed       StudyDirection = "mixed"
+)
+
+func (d StudyDirection) IsValid() bool {
+	switch d {
+	case StudyDirectionFrontToBack, StudyDirectionBackToFront, StudyDirectionMixed:
+		return true
+	default:
+		return false
+	}
+}
+
 type Rating int
 
 const (
@@ -33,13 +50,14 @@ type User struct {
 }
 
 type Deck struct {
-	ID          string      `json:"id"`
-	UserID      string      `json:"user_id"`
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	Counts      DeckCounts  `json:"counts"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
+	ID             string         `json:"id"`
+	UserID         string         `json:"user_id"`
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	StudyDirection StudyDirection `json:"study_direction"`
+	Counts         DeckCounts     `json:"counts"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
 }
 
 type DeckCounts struct {
@@ -55,6 +73,7 @@ type Card struct {
 	UserID         string     `json:"user_id"`
 	Front          string     `json:"front"`
 	Back           string     `json:"back"`
+	PromptSide     string     `json:"prompt_side,omitempty"`
 	Tags           []string   `json:"tags"`
 	State          CardState  `json:"state"`
 	Step           int        `json:"step"`
